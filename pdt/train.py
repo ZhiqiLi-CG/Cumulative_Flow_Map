@@ -351,6 +351,8 @@ def get_random_batch(data_loader):
 
 def train(gpu, opt, output_dir, noises_init):
     set_seed(opt)
+    if opt.use_wandb:
+        import wandb
     accelerator = Accelerator(gradient_accumulation_steps=opt.grad_accum)
     logger = setup_logging(output_dir)
 
@@ -358,7 +360,6 @@ def train(gpu, opt, output_dir, noises_init):
         if opt.use_tb:
             tb_writer = SummaryWriter(output_dir)
         if opt.use_wandb and gpu == 0:
-            import wandb
             wandb.init(project="dit-points", name=opt.experiment_name)
 
     if opt.distribution_type == "multi":

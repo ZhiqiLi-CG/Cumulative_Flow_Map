@@ -195,13 +195,13 @@ the pipeline was executed end to end for a few hundred iterations only; it is no
 |---|---|---|---|
 | Table 1a, CFM-DDIM FID-50k (128 / 4 / 1 steps) | 19.2 / 17.5 / 24.9 | pending | training in progress |
 | Table 1b at 100K (128 / 4 / 1 steps): scratch | 27.0 / 36.6 / 46.9 | pending | training in progress |
-| Table 1b: self-distillation | 17.4 / 35.1 / 42.7 | pending | not started |
-| Table 1b: w/o mixing | 572.3 / 572.3 / 572.3 | pending | not started |
-| Fig. 12, learning-rate study | - | - | smoke only |
-| Supplement B.1, pixel x1-FM (JiT-B/16) | - | - | smoke only |
+| Table 1b: self-distillation | 17.4 / 35.1 / 42.7 | pending | training in progress (50K DDIM stage first) |
+| Table 1b: w/o mixing | 572.3 / 572.3 / 572.3 | pending | training in progress |
+| Fig. 12, learning-rate study | - | - | smoke only (u-FM, 600 iterations) |
+| Supplement B.1, pixel x1-FM (JiT-B/16) | - | - | smoke only (stage 1, 300 iterations) |
 | Table 2, Chamfer at 60 / 6 / 3 steps: GeoDist | 0.017 / 0.119 / 50.153 | pending | training in progress |
 | Table 2: CFM-EDM | 0.017 / 0.018 / 0.018 | pending | training in progress |
-| Table 3a, PDT | see paper | - | not run: dataset not obtained |
+| Table 3a, PDT | see paper | - | not run: dataset not obtained; one training step executed in the equivalence test |
 | Table 3b, SDF | see paper | - | smoke on synthetic shapes only: dataset not obtained |
 | Table 3c, sketch | see paper | - | not run: dataset and rasteriser not set up |
 
@@ -225,6 +225,13 @@ Differences from the paper text that are visible in the code:
   restores the CFM lines that were commented out.
 - **SDF / PDT:** learning rates were lowered by hand between restarts of the released runs; the
   configs hold the starting values.
+- **Memory.** With PyTorch 2.11 the SDF config (batch 8) did not fit an 80 GB GPU, and the PDT
+  config (batch 16) did not fit a 95 GB GPU in our runs. Smaller batches can be set from the
+  command line (PDT: `--bs 4 --grad_accum 4`); the SDF smoke run used batch 4.
+
+Cost measured on one H100 (image) or one RTX PRO 6000 (geometry): CFM-DDIM 2.1 it/s at batch 64,
+about 52 h for 400K iterations; GeoDist / CFM-EDM about 0.6 s per iteration, 512 iterations per
+epoch, 1000 epochs.
 
 ## Third-party code
 
