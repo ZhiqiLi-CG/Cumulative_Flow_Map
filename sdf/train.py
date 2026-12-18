@@ -3,7 +3,7 @@
     python train.py --config configs/shapenet_sdf_x1fm.yaml --split-root <dir with ShapeNetV2_point> \
         --sdf-root <dir with per-shape npz> --out <run_dir>
 
-An interrupted run resumes from <run_dir>/latest.pt.
+A run resumes from <run_dir>/latest.pt.
 """
 import argparse
 import os

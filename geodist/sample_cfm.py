@@ -1,8 +1,6 @@
 """Few-step sampling for the CFM-EDM network (Algorithm 2 of the paper, EDM instantiation).
 
-NOTE: this file is NOT part of the original research code. The original repository contains
-the CFM-EDM training loss (models_cfm_edm.py) but no sampler for its (x, sigma, sigma_r)
-network; this script is a direct transcription of Algorithm 2 with
+The (x, sigma, sigma_r) network of models_cfm_edm.py is sampled with
     F[m, x, t, r] = x + (r - t) * (x - m) / t,     m = D_{t -> r}(x),
 on the Karras sigma schedule of the baseline sampler (sigma_max = 80, sigma_min = 0.002,
 rho = 7). The last step jumps to sigma_min and returns the network output.

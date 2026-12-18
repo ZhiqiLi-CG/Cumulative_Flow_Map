@@ -102,9 +102,7 @@ def sample_ddim_mean(T, model, x0, image_features):
 
 def sample_cfm(T, model, x0, image_features, alpha_bar, steps):
     """Few-step sampler (Algorithm 2 with the DDIM update): `steps` cumulative jumps (t -> r) over
-    uniformly spaced timesteps. Not in the original research code, which only has the 1-step
-    (`sample_ddim_mean`) and the instantaneous multi-step (`sample_ddim`, r = t) samplers; with
-    steps == 1 it reduces to `sample_ddim_mean`."""
+    uniformly spaced timesteps; with steps == 1 it reduces to `sample_ddim_mean`."""
     with torch.no_grad():
         n = x0.size(0)
         times = [round(v) for v in np.linspace(T - 1, 0, steps + 1).tolist()]

@@ -1,5 +1,4 @@
 # Table 3a / Fig. 9 / Fig. 11: CFM-DDIM joint prediction on RigNet (PDT architecture: PVCNN + DiT-3D).
-# Values follow the released launch script; the released run continued from an earlier checkpoint.
 experiment_name: rignet_cfm_ddim
 model_type: DiT-tiny
 npoints: 2048

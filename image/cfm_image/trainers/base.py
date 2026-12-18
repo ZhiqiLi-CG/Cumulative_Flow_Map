@@ -107,7 +107,7 @@ class Trainer:
                             'epoch': ii,
                             'ema_state_dict': self.ema.state_dict(),
                         }
-                        # `latest.pt` is what an interrupted job resumes from.
+                        # training resumes from `latest.pt`.
                         if ii % latest_int == 0 or ii == max_steps:
                             tmp = os.path.join(save_path, 'latest.pt.tmp')
                             torch.save(save_dict, tmp)

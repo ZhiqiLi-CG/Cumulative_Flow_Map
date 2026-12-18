@@ -6,240 +6,177 @@ ACM Transactions on Graphics 45(4), July 2026 &nbsp;|&nbsp; [arXiv:2605.03623](h
 
 A cumulative flow map (CFM) network `D(x_t, t, r)` predicts the endpoint of the transport from
 time `t` to time `r`. It is trained with one loss (Eq. 7 of the paper) whose coefficients are
-instantiated for a given base model: DDIM, EDM, x1-prediction flow matching and u-prediction flow
-matching. The same network then samples in one or a few steps.
-
-This repository contains the training and evaluation code of the experiments in the paper, one
-folder per task:
-
-| folder | task | paper |
-|---|---|---|
-| `image/` | CelebA-HQ 256, latent DiT-B/2 (CFM-DDIM, u-FM) and pixel JiT-B/16 (x1-FM) | Table 1a, Table 1b, Fig. 8, Fig. 12, Supplement B.1 |
-| `geodist/` | Geometry Distribution, EDM | Table 2, Fig. 3, Fig. 10 |
-| `pdt/` | joint prediction on RigNet (PDT architecture), CFM-DDIM | Table 3a, Fig. 9, Fig. 11 |
-| `sdf/` | SDF generation from 64 surface points on ShapeNet, x1-FM | Table 3b, Fig. 7 |
-| `sketch/` | image-to-sketch on ControlSketch (SwiftSketch architecture), CFM-DDIM | Table 3c, Fig. 4 |
-| `tests/` | equivalence checks against the original research code | |
-
-Where the loss lives:
-
-| instantiation | file |
-|---|---|
-| DDIM (images) | `image/cfm_image/models/dit_ddim.py::forward_ddim_mean` |
-| u-prediction FM (images) | `image/cfm_image/models/dit_u.py` |
-| x1-prediction FM (pixel images) | `image/cfm_image/models/jit_x1.py::forward_fm_mean` |
-| EDM (point distributions) | `geodist/models_cfm_edm.py::EDMLoss` |
-| DDIM (joints) | `pdt/diffusions/points_diffusion_mean.py::p_losses` |
-| x1-prediction FM (functions) | `sdf/cfm_sdf/model.py::NetworkCondition.forward` |
-| DDIM (sketches) | `sketch/model.py::OneStepSketch.forward` |
+instantiated for a given base model (DDIM, EDM, x1-prediction and u-prediction flow matching), and
+it samples in one or a few steps. This repository contains the training and evaluation code of the
+paper's experiments, one folder per task: `image/`, `geodist/`, `pdt/`, `sdf/`, `sketch/`.
 
 ## Install
 
+Tested with Python 3.10, PyTorch 2.11.0 and CUDA 12.8.
+
 ```bash
+git clone https://github.com/ZhiqiLi-CG/Cumulative_Flow_Map.git && cd Cumulative_Flow_Map
 python -m venv venv && source venv/bin/activate
-pip install torch torchvision          # the build matching your CUDA version
 pip install -r requirements.txt
 ```
 
-The code was run with Python 3.10 and PyTorch 2.11 (CUDA 12.8). `pdt/` and `sketch/` need extra
-packages, listed in their sections.
+Two tasks need extra packages:
 
-## Images (`image/`)
+- `pdt/`: `pip install torch_geometric==2.8.1 omegaconf==2.4.0 networkx==3.4.2 open3d==0.20.0 ninja`
+  and a CUDA compiler (`nvcc`) on the `PATH`; the PVCNN operators in `pdt/modules/functional` are
+  compiled on first import.
+- `sketch/`: [`pydiffvg`](https://github.com/BachiLi/diffvg), OpenAI [`clip`](https://github.com/openai/CLIP),
+  and `pip install svgpathtools lpips dreamsim opencv-python`.
 
-**Data.** CelebA-HQ at 256x256 as a folder of 30,000 images inside one class folder
-(`<celeba>/all/*.png`). The latent models train on VAE latents, encoded once:
+## Data
 
-```bash
-cd image
-python prepare_latents.py --images <celeba>/all --out <latents.pt> --vae stabilityai/sd-vae-ft-mse
-```
+All commands below are run from the repository root and use these locations.
 
-**Train / evaluate.** Every experiment is one config; `--set key=value` overrides single entries.
-Runs resume from `<run>/latest.pt`.
+**CelebA-HQ 256** (`image/`): 30,000 images in one class folder, then VAE latents for the latent models.
 
 ```bash
-# Table 1a, Fig. 8: CFM-DDIM (its 100K checkpoint is the 'Scratch' entry of Table 1b)
-python train.py --config configs/celebahq_latent_dit_cfm_ddim.yaml --data <latents.pt> --out <run>
-python generate.py --config configs/celebahq_latent_dit_cfm_ddim.yaml --ckpt <run>/epoch_400000.pt --steps 1 --num 50000 --out <gen>
-python fid.py --real <celeba>/all --fake <gen>          # --steps 4 and --steps 128 for the other columns
+hf download korexyz/celeba-hq-256x256 --repo-type dataset --local-dir data/celebahq_parquet
+python image/prepare_celebahq.py --parquet data/celebahq_parquet --out data/celebahq256
+python image/prepare_latents.py --images data/celebahq256/all --out data/celebahq256_latents.pt
 ```
 
-| config | experiment |
-|---|---|
-| `celebahq_latent_dit_cfm_ddim` | Table 1a CFM-DDIM (400K iterations, batch 64); Table 1b 'Scratch' at 100K |
-| `celebahq_latent_dit_ddim` | plain DDIM training with the same network (`mean: false`), 50K iterations: the starting point of the self-distillation ablation |
-| `celebahq_latent_dit_cfm_ddim_selfdistill` | Table 1b 'Self-distill': CFM-DDIM initialised with `--init-from <ddim run>/epoch_50000.pt` |
-| `celebahq_latent_dit_cfm_ddim_no_mixing` | Table 1b 'w/o mixing': no `r = t` samples (`flow_ratio: 0`) |
-| `celebahq_latent_dit_cfm_ddim_bs32`, `celebahq_latent_dit_ufm_bs32` | Fig. 12 learning-rate study (batch 32); set the rate with `--set train.learning_rate=...` |
-| `celebahq_pixel_jit_x1fm_stage1`, `..._stage2` | Supplement B.1, pixel-space x1-FM on JiT-B/16: stage 1 trains with `r = t`, stage 2 continues with the CFM loss (`--init-from`); `--data <celeba>` |
-
-Sampling schedules are documented at the top of `generate.py`.
-
-## Geometry Distribution (`geodist/`)
-
-**Data.** A mesh (`.obj`); the paper's shapes are those of Geometry Distribution
-(e.g. the `Zbalpha/shapes` dataset on Hugging Face). Normalise it once:
+**Shapes** (`geodist/`): the meshes of Geometry Distribution, normalised once.
 
 ```bash
-cd geodist
-python normalize.py --path <shape>.obj --output <shape>_normalized.obj --scale <shape>_scale.npy
+hf download Zbalpha/shapes lamp.obj --repo-type dataset --local-dir data/shapes
+python geodist/normalize.py --path data/shapes/lamp.obj --output data/shapes/lamp_normalized.obj --scale data/shapes/lamp_scale.npy
 ```
 
-**Train / evaluate.**
+**RigNet** (`pdt/`): the processed RigNet files of [PDT](https://github.com/shanemankiw/PDT) (download
+link in its README), placed as `data/RigNet/train_final_rot90.pkl` and `data/RigNet/test_final_rot90.pkl`.
+
+**ShapeNet SDF** (`sdf/`): the ShapeNet-v2 SDF samples and split lists of
+[3DShape2VecSet](https://github.com/1zb/3DShape2VecSet), placed as
+`data/shapenet/lists/ShapeNetV2_point/<category>/{train,val,test}.lst` and
+`data/shapenet/npz/<category>/<shape id>.npz` (arrays `vol_points`, `vol_sdf`, `near_points`,
+`near_sdf`, `surface_points`).
+
+**ControlSketch** (`sketch/`): the dataset and the refinement network of
+[SwiftSketch](https://github.com/swiftsketch/SwiftSketch), placed as
+`sketch/controlsketch_data/{train,validation}/<class>` and
+`sketch/save/refinement-network/model000430000.pt` (with its `args.json`).
+
+## Experiments
+
+Each experiment is one config. `--set key=value` (image, sdf) or the command-line flag of the same
+name (geodist, pdt, sketch) overrides a config entry; training resumes from the latest checkpoint
+in the run folder.
+
+| Experiment | Paper | Config | Commands |
+|---|---|---|---|
+| CFM-DDIM, latent DiT-B/2, CelebA-HQ 256 | Table 1a, Fig. 8; Table 1b "Scratch" (100K checkpoint) | `image/configs/celebahq_latent_dit_cfm_ddim.yaml` | [A](#a-cfm-ddim-on-celeba-hq) |
+| Self-distillation | Table 1b | `image/configs/celebahq_latent_dit_ddim.yaml`, `image/configs/celebahq_latent_dit_cfm_ddim_selfdistill.yaml` | [B](#b-self-distillation) |
+| Without mixing `r = t` samples | Table 1b | `image/configs/celebahq_latent_dit_cfm_ddim_no_mixing.yaml` | [C](#c-without-mixing) |
+| Learning-rate study, DDIM and u-FM | Fig. 12 | `image/configs/celebahq_latent_dit_cfm_ddim_bs32.yaml`, `image/configs/celebahq_latent_dit_ufm_bs32.yaml` | [D](#d-learning-rate-study) |
+| Pixel-space x1-FM, JiT-B/16 | Supplement B.1 | `image/configs/celebahq_pixel_jit_x1fm_stage1.yaml`, `..._stage2.yaml` | [E](#e-pixel-space-x1-fm) |
+| Geometry Distribution baseline (EDM) | Table 2, Fig. 3, Fig. 10 | `geodist/configs/geodist_edm.yaml` | [F](#f-geometry-distribution-baseline) |
+| CFM-EDM on geometry distributions | Table 2, Fig. 3, Fig. 10 | `geodist/configs/geodist_cfm_edm.yaml` | [G](#g-cfm-edm-on-geometry-distributions) |
+| Joint prediction on RigNet, CFM-DDIM | Table 3a, Fig. 9, Fig. 11 | `pdt/configs/rignet_cfm_ddim.yaml` | [H](#h-joint-prediction) |
+| SDF from 64 surface points, x1-FM | Table 3b, Fig. 7 | `sdf/configs/shapenet_sdf_x1fm.yaml` | [I](#i-sdf-generation) |
+| Image-to-sketch, CFM-DDIM | Table 3c, Fig. 4 | `sketch/configs/controlsketch_{cat,fish,rabbit}_cfm.txt` | [J](#j-sketch-generation) |
+
+#### A. CFM-DDIM on CelebA-HQ
 
 ```bash
-# Table 2 row 'GeoDist' (baseline EDM)
-python train.py --config configs/geodist_edm.yaml --data_path <shape>_normalized.obj --output_dir <run> --log_dir <run>
-python sample.py --pth <run>/checkpoint-999.pth --num-steps 60 --output <samples> --N 1000000
-python eval.py --ply <samples>/sample.ply --reference <shape>_normalized.obj --scale <shape>_scale.npy
-
-# Table 2 row 'EDM (Ours)' (CFM-EDM)
-python train.py --config configs/geodist_cfm_edm.yaml --data_path <shape>_normalized.obj --output_dir <run> --log_dir <run>
-python sample_cfm.py --pth <run>/checkpoint-999.pth --num-steps 6 --output <samples> --N 1000000
-python eval.py --ply <samples>/sample.ply --reference <shape>_normalized.obj --scale <shape>_scale.npy
+python image/train.py --config image/configs/celebahq_latent_dit_cfm_ddim.yaml --data data/celebahq256_latents.pt --out runs/cfm_ddim
+python image/generate.py --config image/configs/celebahq_latent_dit_cfm_ddim.yaml --ckpt runs/cfm_ddim/epoch_400000.pt --steps 1 --num 50000 --out runs/cfm_ddim/gen_1
+python image/fid.py --real data/celebahq256/all --fake runs/cfm_ddim/gen_1
 ```
 
-`sample_cfm.py` is new in this repository: the research code has the CFM-EDM training loss but no
-sampler for its network. See "Reproduction status" for what this means for Table 2.
+`--steps 4` and `--steps 128` give the other columns; `epoch_100000.pt` is the "Scratch" entry of Table 1b.
 
-## Joint prediction (`pdt/`)
+#### B. Self-distillation
 
-Built on [PDT](https://github.com/shanemankiw/PDT) (MIT licence, `pdt/LICENSE`). Extra
-packages: `torch_geometric`, `torch_cluster`, `omegaconf`, `networkx`, `open3d`; the PVCNN CUDA
-operators in `pdt/modules/functional` are compiled on first import and need a CUDA compiler (`nvcc`).
+```bash
+python image/train.py --config image/configs/celebahq_latent_dit_ddim.yaml --data data/celebahq256_latents.pt --out runs/ddim --set train.max_steps=50000
+python image/train.py --config image/configs/celebahq_latent_dit_cfm_ddim_selfdistill.yaml --data data/celebahq256_latents.pt --out runs/selfdistill --init-from runs/ddim/epoch_50000.pt
+python image/generate.py --config image/configs/celebahq_latent_dit_cfm_ddim_selfdistill.yaml --ckpt runs/selfdistill/epoch_100000.pt --steps 1 --num 50000 --out runs/selfdistill/gen_1
+python image/fid.py --real data/celebahq256/all --fake runs/selfdistill/gen_1
+```
 
-**Data.** The processed RigNet data of PDT (link in the PDT repository), placed as
-`<dataroot>/RigNet/{train,test}_final_rot90.pkl`.
+#### C. Without mixing
+
+```bash
+python image/train.py --config image/configs/celebahq_latent_dit_cfm_ddim_no_mixing.yaml --data data/celebahq256_latents.pt --out runs/no_mixing
+python image/generate.py --config image/configs/celebahq_latent_dit_cfm_ddim_no_mixing.yaml --ckpt runs/no_mixing/epoch_100000.pt --steps 1 --num 50000 --out runs/no_mixing/gen_1
+python image/fid.py --real data/celebahq256/all --fake runs/no_mixing/gen_1
+```
+
+#### D. Learning-rate study
+
+```bash
+python image/train.py --config image/configs/celebahq_latent_dit_cfm_ddim_bs32.yaml --data data/celebahq256_latents.pt --out runs/lr_ddim_1e-5 --set train.learning_rate=1e-5
+python image/train.py --config image/configs/celebahq_latent_dit_ufm_bs32.yaml --data data/celebahq256_latents.pt --out runs/lr_ufm_1e-4 --set train.learning_rate=1e-4
+```
+
+The training loss is written to `<run>/training_log.txt`; the rates of the figure are 1e-4, 3e-5 and 1e-5.
+
+#### E. Pixel-space x1-FM
+
+```bash
+python image/train.py --config image/configs/celebahq_pixel_jit_x1fm_stage1.yaml --data data/celebahq256 --out runs/jit_stage1
+python image/train.py --config image/configs/celebahq_pixel_jit_x1fm_stage2.yaml --data data/celebahq256 --out runs/jit_stage2 --init-from runs/jit_stage1/epoch_105000.pt
+python image/generate.py --config image/configs/celebahq_pixel_jit_x1fm_stage2.yaml --ckpt runs/jit_stage2/epoch_400000.pt --steps 1 --num 64 --out runs/jit_stage2/gen_1
+```
+
+#### F. Geometry Distribution baseline
+
+```bash
+python geodist/train.py --config geodist/configs/geodist_edm.yaml --data_path data/shapes/lamp_normalized.obj --output_dir runs/geo_edm --log_dir runs/geo_edm
+python geodist/sample.py --pth runs/geo_edm/checkpoint-999.pth --num-steps 60 --N 1000000 --output runs/geo_edm/samples_60
+python geodist/eval.py --ply runs/geo_edm/samples_60/sample.ply --reference data/shapes/lamp_normalized.obj --scale data/shapes/lamp_scale.npy
+```
+
+#### G. CFM-EDM on geometry distributions
+
+```bash
+python geodist/train.py --config geodist/configs/geodist_cfm_edm.yaml --data_path data/shapes/lamp_normalized.obj --output_dir runs/geo_cfm_edm --log_dir runs/geo_cfm_edm
+python geodist/sample_cfm.py --pth runs/geo_cfm_edm/checkpoint-999.pth --num-steps 6 --N 1000000 --output runs/geo_cfm_edm/samples_6
+python geodist/eval.py --ply runs/geo_cfm_edm/samples_6/sample.ply --reference data/shapes/lamp_normalized.obj --scale data/shapes/lamp_scale.npy
+```
+
+`--num-steps 60`, `6` and `3` give the columns of Table 2 (Chamfer distance).
+
+#### H. Joint prediction
 
 ```bash
 cd pdt
-python train.py --config configs/rignet_cfm_ddim.yaml --dataroot <dataroot> --model_dir <ckpt_dir>
-python infer.py --config configs/rignet_cfm_ddim.yaml --dataroot <dataroot> --model_dir <ckpt_dir> \
-    --experiment_name rignet_cfm_ddim_step5 --model <ckpt_dir>/rignet_cfm_ddim/epoch_<N>.pth --bs 1 --num_steps 5
-python cal_metric.py --samples <ckpt_dir>/rignet_cfm_ddim_step5/syn_firstx     # Table 3a; --num_steps 10 / 50 for the other rows
+python train.py --config configs/rignet_cfm_ddim.yaml --dataroot ../data --model_dir ../runs/pdt
+python infer.py --config configs/rignet_cfm_ddim.yaml --dataroot ../data --model_dir ../runs/pdt --experiment_name rignet_cfm_ddim_step5 --model ../runs/pdt/rignet_cfm_ddim/epoch_3749.pth --bs 1 --num_steps 5
+python cal_metric.py --samples ../runs/pdt/rignet_cfm_ddim_step5/syn_firstx
 ```
 
-## SDF generation (`sdf/`)
+`--num_steps 10` and `50` give the other rows of Table 3a.
 
-Architecture of [Functional Diffusion](https://github.com/1zb/functional-diffusion).
-
-**Data.** ShapeNet SDF samples in the layout described at the top of `sdf/cfm_sdf/dataset.py`
-(one `.npz` per shape with volume / near-surface SDF samples and surface points, and the split
-lists of 3DShape2VecSet). The preprocessing that produces these files is not part of this code.
+#### I. SDF generation
 
 ```bash
-cd sdf
-python train.py --config configs/shapenet_sdf_x1fm.yaml --split-root <lists> --sdf-root <npz> --out <run>
-python eval.py boundary --config configs/shapenet_sdf_x1fm.yaml --ckpt <run>/latest.pt --split-root <lists> --sdf-root <npz> --steps 4
-python sample.py --config configs/shapenet_sdf_x1fm.yaml --ckpt <run>/latest.pt --split-root <lists> --sdf-root <npz> --steps 4 --out <samples>
-python eval.py chamfer --samples <samples>            # Chamfer distance and F-score of Table 3b
+python sdf/train.py --config sdf/configs/shapenet_sdf_x1fm.yaml --split-root data/shapenet/lists --sdf-root data/shapenet/npz --out runs/sdf
+python sdf/eval.py boundary --config sdf/configs/shapenet_sdf_x1fm.yaml --ckpt runs/sdf/latest.pt --split-root data/shapenet/lists --sdf-root data/shapenet/npz --steps 4
+python sdf/sample.py --config sdf/configs/shapenet_sdf_x1fm.yaml --ckpt runs/sdf/latest.pt --split-root data/shapenet/lists --sdf-root data/shapenet/npz --steps 4 --out runs/sdf/samples_4
+python sdf/eval.py chamfer --samples runs/sdf/samples_4
 ```
 
-## Sketch generation (`sketch/`)
+`eval.py boundary` prints the boundary loss, `eval.py chamfer` the Chamfer distance and F-score of Table 3b; `--steps 10` gives the other row.
 
-Built on [SwiftSketch](https://github.com/swiftsketch/SwiftSketch). Extra packages:
-[`pydiffvg`](https://github.com/BachiLi/diffvg), OpenAI [`clip`](https://github.com/openai/CLIP),
-`svgpathtools`, `lpips`, `transformers`, `dreamsim`, `opencv-python`.
-
-**Data.** The ControlSketch dataset of SwiftSketch (`controlsketch_data/{train,validation}/<class>`),
-and the SwiftSketch refinement network for evaluation.
+#### J. Sketch generation
 
 ```bash
 cd sketch
-python train.py @configs/controlsketch_cat_cfm.txt --save_dir <run>          # also: fish, rabbit; 50K iterations
-python metric.py --input_dir <eval_dir> --data_folder val_cat --cache_name val_cat_data.pt \
-    --output_dir <out> --checkpoint <run>/.../ckpt50000.pt --steps 1 --refine_model_path <refine.pt>   # Table 3c; --steps 4
+python train.py @configs/controlsketch_cat_cfm.txt --save_dir ../runs/sketch_cat
+python metric.py @configs/controlsketch_cat_cfm.txt --save_dir ../runs/sketch_cat --input_dir controlsketch_data/validation --data_folder cat --cache_name cat_data.pt --output_dir ../runs/sketch_cat/eval --checkpoint ../runs/sketch_cat/seed20_lr5e-05_bs32_T50/ckpt50000.pt --steps 1
 ```
 
-`--method swiftsketch` trains the multi-step baseline with the same network; the 4-step sampler
-`sample_cfm` in `metric.py` is new in this repository (the research code has the 1-step one).
-
-## Equivalence with the research code
-
-The scripts in `tests/` run the original research code and this repository side by side (same
-seed, same initial weights, same batches) and compare the training loss over three optimiser
-steps and the sampler outputs for fixed weights and noise. They take the path of a checkout of
-the original code:
-
-```bash
-python tests/equivalence_image.py   --orig-dit <DiT branch> --orig-jit <JiT_new branch>
-python tests/equivalence_geodist.py --orig <geodist branch>
-python tests/equivalence_sdf.py     --orig <3D_real branch>/3D
-python tests/equivalence_pdt.py     --orig <pdt branch>
-python tests/equivalence_sketch.py  --orig <sketch branch>/one_step_sketch
-```
-
-Measured on one GPU (three optimiser steps; samplers with fixed weights and noise):
-
-| part | training loss, max abs. difference | sampler output, max abs. difference |
-|---|---|---|
-| image, CFM-DDIM (DiT-B/2) | 3.8e-6 (loss values 92.2, 49.0, 29.9) | 8.3e-7 (1 / 2 / 4-step, 1000-step, one-step) |
-| image, u-FM (DiT-B/2) | 0 | 7.2e-7 |
-| image, x1-FM (JiT-B/16) | 0 | 0 |
-| geodist, EDM baseline | 0 | 0 (Heun, 6 steps) |
-| geodist, CFM-EDM | 0 | (no sampler in the research code) |
-| sdf, x1-FM | 0 | 0 (1-step and 4-step; boundary / Eikonal sums identical) |
-| pdt, CFM-DDIM | 1.4e-6 (two runs of the research code differ by 2.9e-6) | 2.9e-5 (two runs of the research code: 4.0e-5) |
-| sketch, CFM-DDIM | 0 | 0 (DDIM and one-step) |
-
-For `pdt` the PVCNN CUDA operators are not bit-reproducible, so the difference is reported next
-to that of two runs of the research code. For `sketch` the rasteriser and LPIPS network of the
-auxiliary perceptual term are replaced by the same stand-ins on both sides.
-
-## Reproduction status
-
-Runs made with this repository (CelebA-HQ 256; the public `lamp` shape for Table 2). "smoke" means
-the pipeline was executed end to end for a few hundred iterations only; it is not a reproduction.
-
-| experiment | paper | this repository | status |
-|---|---|---|---|
-| Table 1a, CFM-DDIM FID-50k (128 / 4 / 1 steps) | 19.2 / 17.5 / 24.9 | pending | training in progress |
-| Table 1b at 100K (128 / 4 / 1 steps): scratch | 27.0 / 36.6 / 46.9 | pending | training in progress |
-| Table 1b: self-distillation | 17.4 / 35.1 / 42.7 | pending | training in progress (50K DDIM stage first) |
-| Table 1b: w/o mixing | 572.3 / 572.3 / 572.3 | pending | training in progress |
-| Fig. 12, learning-rate study | - | - | smoke only (u-FM, 600 iterations) |
-| Supplement B.1, pixel x1-FM (JiT-B/16) | - | - | smoke only (stage 1, 300 iterations) |
-| Table 2, Chamfer at 60 / 6 / 3 steps: GeoDist | 0.017 / 0.119 / 50.153 | pending | training in progress |
-| Table 2: CFM-EDM | 0.017 / 0.018 / 0.018 | pending | training in progress |
-| Table 3a, PDT | see paper | - | not run: dataset not obtained; one training step executed in the equivalence test |
-| Table 3b, SDF | see paper | - | smoke on synthetic shapes only: dataset not obtained |
-| Table 3c, sketch | see paper | - | not run: dataset and rasteriser not set up |
-
-Differences from the paper text that are visible in the code:
-
-- **Mixing ratio.** The image configs train a fraction 0.75 of each batch with `r = t`
-  (`flow_ratio`), the value in the research code; the paper states 0.5 as the default.
-- **Image learning rate / schedule.** The research code changed the learning rate by hand during
-  training; the configs use a constant 1e-5 for CFM-DDIM (the best DDIM rate in Fig. 12).
-- **Table 2.** The research code contains the GeoDist baseline and a CFM-EDM loss in a discrete
-  (finite-difference) form, without a sampler for the CFM-EDM network and without the
-  x1-FM / u-FM variants of that table. In the committed CFM-EDM loss the finite-difference
-  factor `max(sigma_r - sigma_s, 0)` is zero for every sampled pair (`r <= t < s`), so the
-  regression target reduces to the clean sample; `tests/equivalence_geodist.py` prints the
-  fraction of pairs for which the term is active (0). The loss is kept as committed.
-- **128-step FID** of Table 1a: the research code has 1 / 2 / 4-step schedules and the 1000-step
-  sampler; `generate.py --steps 128` uses 128 uniformly spaced DDIM steps.
-- **Fig. 6 (2D toy example):** no code for it exists in the research repositories, and none is
-  included here.
-- **Sketch:** the committed training loop was toggled to the SwiftSketch baseline; `--method cfm`
-  restores the CFM lines that were commented out.
-- **SDF / PDT:** learning rates were lowered by hand between restarts of the released runs; the
-  configs hold the starting values.
-- **Memory.** With PyTorch 2.11 the SDF config (batch 8) did not fit an 80 GB GPU, and the PDT
-  config (batch 16) did not fit a 95 GB GPU in our runs. Smaller batches can be set from the
-  command line (PDT: `--bs 4 --grad_accum 4`); the SDF smoke run used batch 4.
-
-Cost measured on one H100 (image) or one RTX PRO 6000 (geometry): CFM-DDIM 2.1 it/s at batch 64,
-about 52 h for 400K iterations; GeoDist / CFM-EDM about 0.6 s per iteration, 512 iterations per
-epoch, 1000 epochs.
-
-## Third-party code
-
-- `image/cfm_image/models`: DiT (Meta Platforms), JiT / SiT / Lightning-DiT model code; EMA from Meta's flow-matching code.
-- `geodist/`: [Geometry Distribution](https://github.com/1zb/GeomDist) and the EDM network / sampler (NVIDIA); training utilities from MAE.
-- `pdt/`: [PDT](https://github.com/shanemankiw/PDT) (MIT, `pdt/LICENSE`), PVCNN operators, DiT-3D.
-- `sdf/`: [Functional Diffusion](https://github.com/1zb/functional-diffusion).
-- `sketch/`: [SwiftSketch](https://github.com/swiftsketch/SwiftSketch), guided-diffusion (OpenAI).
+`metric.py` prints MS-SSIM and DreamSim; `--steps 4` gives the 4-step row. It reads the validation
+cache `controlsketch_data/validation/cat_data.pt`, which the data loader of `train.py` writes for
+`--train_data_dir controlsketch_data/validation/cat --cache_path_dir controlsketch_data/validation --data_name cat_data`.
+`configs/controlsketch_fish_cfm.txt` and `..._rabbit_cfm.txt` are the other classes, and
+`--method swiftsketch` trains the multi-step baseline with the same network.
 
 ## Citation
 
@@ -254,3 +191,13 @@ epoch, 1000 epochs.
   doi     = {10.1145/3811380}
 }
 ```
+
+## Acknowledgements
+
+This code builds on the following projects; their licences apply to the adapted files.
+
+- `image/`: [DiT](https://github.com/facebookresearch/DiT), [JiT](https://github.com/LTH14/JiT), [SiT](https://github.com/willisma/SiT), [LightningDiT](https://github.com/hustvl/LightningDiT); EMA from [flow_matching](https://github.com/facebookresearch/flow_matching).
+- `geodist/`: [Geometry Distribution](https://github.com/1zb/GeomDist), [EDM](https://github.com/NVlabs/edm), training utilities from [MAE](https://github.com/facebookresearch/mae).
+- `pdt/`: [PDT](https://github.com/shanemankiw/PDT) (MIT, `pdt/LICENSE`), [PVCNN](https://github.com/mit-han-lab/pvcnn), [DiT-3D](https://github.com/DiT-3D/DiT-3D).
+- `sdf/`: [Functional Diffusion](https://github.com/1zb/functional-diffusion), [3DShape2VecSet](https://github.com/1zb/3DShape2VecSet).
+- `sketch/`: [SwiftSketch](https://github.com/swiftsketch/SwiftSketch), [guided-diffusion](https://github.com/openai/guided-diffusion).

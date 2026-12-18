@@ -3,7 +3,7 @@
     python train.py --config configs/celebahq_latent_dit_cfm_ddim.yaml --data <latents.pt> --out <run_dir>
 
 `--data` is the latent tensor made by prepare_latents.py (latent configs) or an image
-folder readable by torchvision ImageFolder (pixel-space configs). An interrupted run
+folder readable by torchvision ImageFolder (pixel-space configs). A run
 resumes from <run_dir>/latest.pt.
 """
 import argparse

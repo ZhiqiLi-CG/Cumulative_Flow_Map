@@ -6,7 +6,7 @@
 Sampling schedules
   ddim_x1  --steps 1 : [T-1, 0]
            --steps 2 : [T-1, 500, 0]
-           --steps 4 : [T-1, 800, 650, 500, 0]            (the schedules of the original evaluation code)
+           --steps 4 : [T-1, 800, 650, 500, 0]            
            other N   : N uniformly spaced DDIM steps, each evaluated at (t, r = next t)
            --time-points a,b,c,... overrides the schedule (decreasing, ending at 0)
            --instantaneous : evaluate at (t, r = t), i.e. plain multi-step DDIM
