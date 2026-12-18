@@ -30,7 +30,13 @@ def load_config(path, overrides=()):
         parts = key.split(".")
         for p in parts[:-1]:
             node = node[p]
-        node[parts[-1]] = yaml.safe_load(value)
+        value = yaml.safe_load(value)
+        if isinstance(value, str):
+            try:
+                value = float(value)        # YAML reads `1e-5` as a string
+            except ValueError:
+                pass
+        node[parts[-1]] = value
     return cfg
 
 

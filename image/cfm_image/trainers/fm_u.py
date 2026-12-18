@@ -1,4 +1,4 @@
-"""u-prediction flow matching (the u-FM instantiation of CFM, equivalent to MeanFlow).
+"""u-prediction flow matching (the u-FM instantiation of CFM, i.e. MeanFlow).
 
 The loss lives in `models/dit_u.py::forward_fm_mean`. Continuous time t in [0, 1],
 t=0 noise, t=1 data, t <= r.
