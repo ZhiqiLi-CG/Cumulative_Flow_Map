@@ -73,7 +73,7 @@ in the run folder.
 | Self-distillation | Table 1b | `image/configs/celebahq_latent_dit_ddim.yaml`, `image/configs/celebahq_latent_dit_cfm_ddim_selfdistill.yaml` | [B](#b-self-distillation) |
 | Without mixing `r = t` samples | Table 1b | `image/configs/celebahq_latent_dit_cfm_ddim_no_mixing.yaml` | [C](#c-without-mixing) |
 | Learning-rate study, DDIM and u-FM | Fig. 12 | `image/configs/celebahq_latent_dit_cfm_ddim_bs32.yaml`, `image/configs/celebahq_latent_dit_ufm_bs32.yaml` | [D](#d-learning-rate-study) |
-| Pixel-space x1-FM, JiT-B/16 | Supplement B.1 | `image/configs/celebahq_pixel_jit_x1fm_stage1.yaml`, `..._stage2.yaml` | [E](#e-pixel-space-x1-fm) |
+| Pixel-space x1-FM, JiT-B/16 (JVP and discrete loss) | Supplement B.1 | `image/configs/celebahq_pixel_jit_x1fm_stage1.yaml`, `..._stage2.yaml`, `..._discrete.yaml` | [E](#e-pixel-space-x1-fm) |
 | Geometry Distribution baseline (EDM) | Table 2, Fig. 3, Fig. 10 | `geodist/configs/geodist_edm.yaml` | [F](#f-geometry-distribution-baseline) |
 | CFM-EDM on geometry distributions | Table 2, Fig. 3, Fig. 10 | `geodist/configs/geodist_cfm_edm.yaml` | [G](#g-cfm-edm-on-geometry-distributions) |
 | Joint prediction on RigNet, CFM-DDIM | Table 3a, Fig. 9, Fig. 11 | `pdt/configs/rignet_cfm_ddim.yaml` | [H](#h-joint-prediction) |
@@ -123,6 +123,8 @@ python image/train.py --config image/configs/celebahq_pixel_jit_x1fm_stage1.yaml
 python image/train.py --config image/configs/celebahq_pixel_jit_x1fm_stage2.yaml --data data/celebahq256 --out runs/jit_stage2 --init-from runs/jit_stage1/epoch_105000.pt
 python image/generate.py --config image/configs/celebahq_pixel_jit_x1fm_stage2.yaml --ckpt runs/jit_stage2/epoch_400000.pt --steps 1 --num 64 --out runs/jit_stage2/gen_1
 ```
+
+For the discrete (JVP-free) form of the loss, replace `..._stage2.yaml` by `image/configs/celebahq_pixel_jit_x1fm_discrete.yaml`.
 
 #### F. Geometry Distribution baseline
 

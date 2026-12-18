@@ -1,0 +1,25 @@
+# Pixel-space JiT-B/16, x1-prediction flow matching with the discrete (JVP-free) CFM loss,
+# started with --init-from <stage1 checkpoint> like stage2.
+method: fm_x1_discrete
+model: JiT-B/16
+data:
+  type: image
+  n_x: 256
+  channel: 3
+  batch_size: 64
+generative:
+  T: 100
+  validation_batch_size: 50
+train:
+  learning_rate: 1.0e-4
+  weight_decay: 0
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  flow_ratio: 0.75
+  mean: true
+  mixed_precision: true
+  max_steps: 400000
+  save_int: 500
+  sample_int: 5000
+  latest_int: 5000
+  seed: 42

@@ -16,8 +16,9 @@ from accelerate.utils import DistributedDataParallelKwargs, set_seed
 from torch.utils.data import DataLoader, TensorDataset
 from torchvision import datasets, transforms
 
-from cfm_image.models import EMA, Uncond_DiT_models, Uncond_DiT_U_Ori_models, Uncond_JiT_FM_models
-from cfm_image.trainers import DDIM_X1, FM_U, FM_X1
+from cfm_image.models import (EMA, Uncond_DiT_models, Uncond_DiT_U_Ori_models, Uncond_JiT_FM_models,
+                              Uncond_JiT_DFM_models)
+from cfm_image.trainers import DDIM_X1, DFM_X1, FM_U, FM_X1
 from cfm_image.utils import load_state_dict_compatible
 
 
@@ -48,6 +49,8 @@ def build_model(cfg):
         return Uncond_DiT_U_Ori_models[name]()
     if method == "fm_x1":
         return Uncond_JiT_FM_models[name]()
+    if method == "fm_x1_discrete":
+        return Uncond_JiT_DFM_models[name]()
     raise ValueError(method)
 
 
@@ -74,6 +77,8 @@ def build_trainer(cfg, accelerator, model, ema, vae):
                        time_dist=t["time_dist"], adaptive_s=t.get("adaptive_s", 0.01), **common)
     if cfg["method"] == "fm_u":
         return FM_U(accelerator, model, ema, **common)
+    if cfg["method"] == "fm_x1_discrete":
+        return DFM_X1(accelerator, model, ema, **common)
     return FM_X1(accelerator, model, ema, **common)
 
 
