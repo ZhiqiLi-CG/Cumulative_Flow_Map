@@ -1,0 +1,26 @@
+# Supplement B.1, pixel-space JiT-B/16 with x1-prediction flow matching, stage1
+# stage1: instantaneous x1-FM model (mean: false); stage2: CFM loss, started with
+# --init-from <stage1 checkpoint> (the original run switched at 105K steps).
+method: fm_x1
+model: JiT-B/16
+data:
+  type: image
+  n_x: 256
+  channel: 3
+  batch_size: 64
+generative:
+  T: 100
+  validation_batch_size: 50
+train:
+  learning_rate: 1.0e-4
+  weight_decay: 0
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  flow_ratio: 0.75
+  mean: false
+  mixed_precision: false
+  max_steps: 105000
+  save_int: 500
+  sample_int: 5000
+  latest_int: 5000
+  seed: 42

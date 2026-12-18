@@ -1,0 +1,26 @@
+# Fig. 12a learning-rate study, u-FM (MeanFlow); run with --set train.learning_rate=1e-4 / 3e-5 / 1e-5
+method: fm_u
+model: DiT-B/2
+data:
+  type: latent
+  n_x: 32
+  channel: 4
+  batch_size: 32
+  vae: stabilityai/sd-vae-ft-mse
+  vae_latent_scale: 0.18215
+generative:
+  T: 1000
+  validation_batch_size: 50
+train:
+  learning_rate: 1.0e-4
+  weight_decay: 0
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  flow_ratio: 0.75        # fraction of the batch trained with r = t
+  mean: true              # true: CFM loss (Eq. 7); false: plain multi-step loss
+  mixed_precision: true
+  max_steps: 400000
+  save_int: 500
+  sample_int: 50000
+  latest_int: 5000
+  seed: 42

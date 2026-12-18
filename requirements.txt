@@ -1,0 +1,16 @@
+# install torch / torchvision first (build matching your CUDA version)
+accelerate
+diffusers
+timm
+einops
+numpy
+scipy
+pyyaml
+tqdm
+matplotlib
+pillow
+clean-fid
+trimesh
+scikit-image
+tensorboard
+torchdiffeq

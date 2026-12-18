@@ -1,0 +1,23 @@
+# Table 3b / Fig. 7: SDF generation conditioned on 64 surface points, x1-prediction FM cumulative flow map.
+seed: 4211551111
+mixed_precision: fp16
+model:
+  depth: 24
+  dim: 768
+  num_categories: 55
+data:
+  batch_size: 8
+  num_workers: 4
+  eval_split: train      # the committed evaluation config reads the train list; use `test` for held-out shapes
+  eval_batch_size: 2
+optimizer:
+  learning_rate: 1.0e-5  # the released runs halved this by hand during training (down to 1e-5/64)
+  weight_decay: 0
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  warmup_steps: 500
+train:
+  flow_ratio: 0.25       # half of this fraction gets r <- t, the other half t <- r
+  max_steps: 100000      # not fixed in the original code (trained until stopped by hand)
+  save_int: 5000
+ema_decay: 0.9999

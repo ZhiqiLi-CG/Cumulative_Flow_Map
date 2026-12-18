@@ -1,0 +1,7 @@
+# Table 2 row "GeoDist" (original Geometry Distributions, EDM, multi-step)
+variant: edm
+batch_size: 262144      # 2048*64*2
+epochs: 1000
+blr: 5.0e-7
+depth: 6
+save_freq: 50

@@ -1,0 +1,8 @@
+--method cfm
+--train_data_dir controlsketch_data/train/rabbit
+--data_name rabbit_data
+--num_paths 32
+--batch_size 32
+--lr 5e-05
+--num_steps 50000
+--save_interval 10000
