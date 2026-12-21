@@ -43,7 +43,9 @@ hf download Zbalpha/shapes warrior.obj --repo-type dataset --local-dir data/shap
 
 | Experiment | Paper | Config | Checkpoint |
 |---|---|---|---|
-| CFM-DDIM from scratch, latent DiT-B/2, CelebA-HQ 256 | Table 1b "Scratch" | `image/configs/celebahq_latent_dit_cfm_ddim.yaml` | `epoch_100000.pt` |
+| CFM-DDIM, latent DiT-B/2, CelebA-HQ 256 | Table 1a "CFM-DDIM (Ours)" | `image/configs/celebahq_latent_dit_ddim.yaml`, `image/configs/celebahq_latent_dit_cfm_ddim_fd.yaml` | `epoch_400000.pt` |
+| Self-distillation | Table 1b "Self-distillation" | same as above | `epoch_100000.pt` |
+| CFM-DDIM from scratch | Table 1b "Scratch" | `image/configs/celebahq_latent_dit_cfm_ddim.yaml` | `epoch_100000.pt` |
 | CFM-EDM | Table 2 "EDM (Ours)", Fig. 3, Fig. 10 | `geodist/configs/geodist_cfm_edm.yaml` | `checkpoint-700.pth` |
 | CFM with x1-prediction flow matching | Table 2 "x1-pred FM" | `geodist/configs/geodist_cfm_x1fm.yaml` | `checkpoint-100.pth` |
 | CFM with u-prediction flow matching | Table 2 "u-pred FM" | `geodist/configs/geodist_cfm_ufm.yaml` | `checkpoint-100.pth` |
@@ -51,6 +53,22 @@ hf download Zbalpha/shapes warrior.obj --repo-type dataset --local-dir data/shap
 Training resumes from the latest checkpoint in the run folder.
 
 ### CFM-DDIM on CelebA-HQ
+
+Two stages: a multi-step DDIM model is trained for 50K steps, then CFM-DDIM starts from its checkpoint
+and follows the learning-rate schedule of the config (`train.lr_schedule`).
+
+```bash
+python image/train.py --config image/configs/celebahq_latent_dit_ddim.yaml --data data/celebahq256_latents.pt --out runs/ddim
+python image/train.py --config image/configs/celebahq_latent_dit_cfm_ddim_fd.yaml --data data/celebahq256_latents.pt --out runs/cfm_ddim_2stage --init-from runs/ddim/epoch_50000.pt
+python image/generate.py --config image/configs/celebahq_latent_dit_cfm_ddim_fd.yaml --ckpt runs/cfm_ddim_2stage/epoch_400000.pt --time-points 999,0 --num 50000 --out runs/cfm_ddim_2stage/gen_1
+python image/fid.py --real data/celebahq256/all --fake runs/cfm_ddim_2stage/gen_1
+```
+
+The other columns use `--time-points 999,750,500,250,0` (4 steps) and
+`--time-points $(python -c "print(','.join(str(999 * (128 - i) // 128) for i in range(129)))")` (128 steps).
+`epoch_100000.pt` of the same run is the "Self-distillation" entry of Table 1b.
+
+### CFM-DDIM from scratch
 
 ```bash
 python image/train.py --config image/configs/celebahq_latent_dit_cfm_ddim.yaml --data data/celebahq256_latents.pt --out runs/cfm_ddim

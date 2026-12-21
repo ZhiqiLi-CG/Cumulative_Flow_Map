@@ -1,6 +1,7 @@
 """CFM-DDIM (x-prediction): time sampler, forward process and samplers.
 
-The loss itself (Eq. 7, DDIM instantiation) lives in `models/dit_ddim.py::forward_ddim_mean`.
+The loss itself (Eq. 7, DDIM instantiation) lives in `models/dit_ddim.py`: `forward_ddim_mean` (JVP form)
+and `forward_ddim_mean_discrete` (finite-difference form).
 Discrete time t in {0..T-1}; sampling runs from t=T-1 (noise) down to t=0 (data); r <= t.
 """
 import numpy as np
@@ -13,13 +14,14 @@ from .base import Trainer
 class DDIM_X1(Trainer):
     def __init__(self, accelerator, model, ema, img_size=256, T=1000, beta_0=0.0002, beta_T=0.02,
                  device='cpu', time_dist=['lognorm', -0.4, 1.0], flow_ratio=0.25, mean=False,
-                 decoder=None, adaptive_s=0.01, decoder_scale=1.0, channel=3):
+                 decoder=None, adaptive_s=0.01, decoder_scale=1.0, channel=3, discrete=False):
         super().__init__(accelerator, model, ema, img_size, device, decoder, decoder_scale, channel)
         self.T = T
         self.time_dist = time_dist
         self.flow_ratio = flow_ratio
         self.mean = mean
         self.adaptive_s = adaptive_s
+        self.discrete = discrete
         self.alpha_bar, self.beta = self.calculate_ddim_parameter(beta_0, beta_T, T, device)
 
     def calculate_ddim_parameter(self, beta_0, beta_T, T, device):
@@ -80,7 +82,7 @@ class DDIM_X1(Trainer):
         beta_weight = self.calculate_weight(t, r, self.adaptive_s, self.T)
         noise, xt = self.simulate(t, batch, self.alpha_bar, self.device)
         loss, mse_loss = self.model(xt, t.view(-1, 1), r.view(-1, 1), batch, self.alpha_bar, self.beta,
-                                    self.T, beta_weight=beta_weight, mean=self.mean)
+                                    self.T, beta_weight=beta_weight, mean=self.mean, discrete=self.discrete)
         return loss, mse_loss
 
     # --------------------------------------------------------------- samplers

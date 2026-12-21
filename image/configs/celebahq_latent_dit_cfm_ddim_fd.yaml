@@ -1,0 +1,32 @@
+# Table 1a 'CFM-DDIM (Ours)' (400K checkpoint) and Table 1b 'Self-distillation' (100K checkpoint); start with --init-from <50K-step DDIM checkpoint>
+method: ddim_x1
+model: DiT-B/2
+data:
+  type: latent
+  n_x: 32
+  channel: 4
+  batch_size: 64
+  vae: stabilityai/sd-vae-ft-mse
+  vae_latent_scale: 0.18215
+generative:
+  T: 1000
+  beta_0: 0.0001
+  beta_T: 0.02
+  validation_batch_size: 50
+train:
+  learning_rate: 5.0e-5
+  lr_schedule: [[100000, 5.0e-5], [200000, 2.5e-5], [400000, 1.25e-5]]   # [last step, learning rate]
+  weight_decay: 0
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  time_dist: [uniform, -0.4, 1.0]
+  flow_ratio: 0.75        # fraction of the batch trained with r = t
+  mean: true              # true: CFM loss (Eq. 7); false: plain multi-step loss
+  discrete: true          # finite-difference form of the time derivative
+  adaptive_s: 0.0
+  mixed_precision: true
+  max_steps: 400000
+  save_int: 500
+  sample_int: 50000
+  latest_int: 5000
+  seed: 42

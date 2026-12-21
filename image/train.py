@@ -44,6 +44,15 @@ def build_model(cfg):
     raise ValueError(method)
 
 
+def lr_at(t, step):
+    """Learning rate of training step `step` (1-based): `train.lr_schedule` is a list of
+    [last step, learning rate] pairs; without it the rate is constant."""
+    for end, lr in t.get("lr_schedule", []):
+        if step <= end:
+            return float(lr)
+    return float(t["lr_schedule"][-1][1]) if t.get("lr_schedule") else float(t["learning_rate"])
+
+
 def build_dataloader(cfg, data_path):
     d = cfg["data"]
     latents = torch.load(data_path)
@@ -57,7 +66,8 @@ def build_trainer(cfg, accelerator, model, ema, vae):
                   mean=t["mean"], decoder=vae, decoder_scale=d.get("vae_latent_scale"), channel=d["channel"])
     if cfg["method"] == "ddim_x1":
         return DDIM_X1(accelerator, model, ema, beta_0=g["beta_0"], beta_T=g["beta_T"],
-                       time_dist=t["time_dist"], adaptive_s=t.get("adaptive_s", 0.01), **common)
+                       time_dist=t["time_dist"], adaptive_s=t.get("adaptive_s", 0.01),
+                       discrete=t.get("discrete", False), **common)
     raise ValueError(cfg["method"])
 
 
@@ -68,7 +78,7 @@ def main():
     parser.add_argument("--out", required=True, help="run directory")
     parser.add_argument("--vae", default=None, help="VAE name or local dir (default: the config's)")
     parser.add_argument("--init-from", default=None,
-                        help="checkpoint to initialise the weights from")
+                        help="checkpoint to start from (weights, optimizer state and EMA; the step counter starts at 0)")
     parser.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE",
                         help="config overrides, e.g. train.max_steps=1000")
     args = parser.parse_args()
@@ -89,6 +99,10 @@ def main():
     fix_x0 = torch.randn((g["validation_batch_size"], d["channel"], d["n_x"], d["n_x"]))
     set_seed(t.get("seed", 42), device_specific=True)
     model = build_model(cfg)
+    if not t["mean"] or t.get("discrete", False):      # the JVP form needs the math attention kernel
+        torch.backends.cuda.enable_flash_sdp(True)
+        torch.backends.cuda.enable_mem_efficient_sdp(True)
+        torch.backends.cuda.enable_math_sdp(False)
 
     optimizer = torch.optim.AdamW(
         [{"params": model.parameters(), "lr": t["learning_rate"], "initial_lr": t["learning_rate"]}],
@@ -103,12 +117,14 @@ def main():
         checkpoint = torch.load(latest, weights_only=False, map_location='cpu')
         load_state_dict_compatible(model, checkpoint['model_state_dict'])
     elif args.init_from:
-        init = torch.load(args.init_from, weights_only=False, map_location='cpu')
-        load_state_dict_compatible(model, init['model_state_dict'])
+        checkpoint = torch.load(args.init_from, weights_only=False, map_location='cpu')
+        load_state_dict_compatible(model, checkpoint['model_state_dict'])
+    start_step = checkpoint['epoch'] if resume else 0
 
     total_params = sum(p.numel() for p in model.parameters())
     print(f"Total parameters: {total_params:,}")
-    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lambda step: 1.0)
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer, lr_lambda=lambda k: lr_at(t, start_step + k + 1) / t["learning_rate"])
 
     dataloader = build_dataloader(cfg, args.data)
     vae = None
@@ -119,18 +135,16 @@ def main():
     else:
         model, optimizer, scheduler, dataloader = accelerator.prepare(model, optimizer, scheduler, dataloader)
 
-    start_step = 0
-    if resume:
+    if checkpoint is not None:
         optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
         for param_group in optimizer.param_groups:
-            param_group['lr'] = t["learning_rate"]
+            param_group['lr'] = lr_at(t, start_step + 1)
             param_group['initial_lr'] = t["learning_rate"]
             param_group['weight_decay'] = t["weight_decay"]
             param_group['betas'] = (t["adam_beta1"], t["adam_beta2"])
-        start_step = checkpoint['epoch']
 
     ema = EMA(model, decay=0.9999)
-    if resume:
+    if checkpoint is not None:
         ema.load_state_dict(checkpoint['ema_state_dict'])
 
     def cycle(iterable):

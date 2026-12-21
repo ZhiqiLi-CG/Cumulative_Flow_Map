@@ -282,9 +282,29 @@ class Uncond_DiT(nn.Module):
         mse_loss = (stopgrad(coef2*(model_out - stopgrad(u_tgt))) ** 2).mean() 
         return loss,mse_loss
 
-    def forward(self, x, ts, tr, target,alpha_bar,beta,T,beta_weight, mean=False ):
+    def forward_ddim_mean_discrete(self, x, t, r, target,alpha_bar,beta,T,beta_weight):
+        # Eq. 7 with the time derivative replaced by a one-step finite difference along the DDIM trajectory
+        _t = t.view(-1,1,1,1)
+        _r = r.view(-1,1,1,1)
+        delta = -1
+        s = t+delta
+        _s = s.view(-1,1,1,1)
+        coef_r_t = torch.sqrt(1-alpha_bar[_t])*torch.sqrt(alpha_bar[_r]) / torch.clamp((torch.sqrt(alpha_bar[_t])*torch.sqrt(1-alpha_bar[_r])), min=1e-4)-1
+        coef_t = -2*(1-beta[_t])*(1-alpha_bar[_t])/beta[_t]
+
+        x_s = (torch.sqrt(alpha_bar[_s])-torch.sqrt(alpha_bar[_t])*torch.sqrt(1-alpha_bar[_s])/torch.sqrt(1-alpha_bar[_t]))*self.real_forward(x, t, t)+torch.sqrt(1-alpha_bar[_s])/torch.sqrt(1-alpha_bar[_t])*x
+        pred1 = self.real_forward(x, t, r)
+        pred2 = self.real_forward(x_s, s, r)
+        u_tgt = target+coef_r_t*coef_t*(pred2-pred1)/delta
+        loss = adaptive_l2_loss(pred1 - stopgrad(u_tgt),beta = beta_weight)
+        mse_loss = (stopgrad(pred1 - stopgrad(u_tgt)) ** 2).mean()
+        return loss,mse_loss
+
+    def forward(self, x, ts, tr, target,alpha_bar,beta,T,beta_weight, mean=False, discrete=False):
         ts = ts.squeeze(1)
         tr = tr.squeeze(1)
+        if mean == True and discrete:
+            return self.forward_ddim_mean_discrete(x, ts, tr, target,alpha_bar,beta,T,beta_weight)
         if mean == True:
             return self.forward_ddim_mean(x, ts, tr, target,alpha_bar,beta,T,beta_weight)
         else:
