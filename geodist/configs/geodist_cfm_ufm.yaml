@@ -1,0 +1,7 @@
+# Table 2 row "$u$-pred FM": CFM with u-prediction flow matching and the discrete (JVP-free) loss, shape `warrior`
+variant: cfm_ufm
+batch_size: 131072      # 1024*64*2
+epochs: 1000
+blr: 5.0e-7
+depth: 6
+save_freq: 50

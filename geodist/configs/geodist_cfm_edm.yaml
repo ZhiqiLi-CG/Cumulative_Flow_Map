@@ -1,0 +1,7 @@
+# Table 2 row "EDM (Ours)": CFM-EDM with the discrete (JVP-free) loss, shape `warrior`
+variant: cfm_edm
+batch_size: 131072      # 1024*64*2
+epochs: 10000
+blr: 5.0e-7
+depth: 6
+save_freq: 10
