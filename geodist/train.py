@@ -215,8 +215,6 @@ def main(args):
     start_time = time.time()
     for epoch in range(args.start_epoch, args.epochs):
         args.current_epoch = epoch
-        # if args.distributed and args.data_path.endswith('.ply'):
-        #     data_loader_train.sampler.set_epoch(epoch)
 
         train_stats = train_one_epoch(
             model, data_loader_train,
