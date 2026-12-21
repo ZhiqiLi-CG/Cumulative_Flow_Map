@@ -20,5 +20,9 @@ save/
 logs/
 wandb/
 venv/
+venv_sketch/
 .venv/
 data/
+sketch/controlsketch_data/
+sketch/models/
+sketch/diffvg/

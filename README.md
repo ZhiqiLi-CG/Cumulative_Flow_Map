@@ -9,7 +9,8 @@ A cumulative flow map (CFM) network `D(x_t, t, r)` predicts the endpoint of the 
 time `t` to time `r`. It is trained with one loss (Eq. 7 of the paper) whose coefficients are
 instantiated for a given base model (DDIM, EDM, x1-prediction and u-prediction flow matching), and
 it samples in one or a few steps. This repository contains the training and evaluation code of the
-image experiment (`image/`) and the geometry-distribution experiment (`geodist/`).
+image experiment (`image/`), the geometry-distribution experiment (`geodist/`) and the
+image-to-sketch experiment (`sketch/`).
 
 ## Install
 
@@ -19,6 +20,17 @@ Tested with Python 3.10, PyTorch 2.11.0 and CUDA 12.8.
 git clone https://github.com/ZhiqiLi-CG/Cumulative_Flow_Map.git && cd Cumulative_Flow_Map
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
+```
+
+`sketch/` uses its own environment with [pydiffvg](https://github.com/BachiLi/diffvg) (built with `nvcc`
+from CUDA 12.8) and OpenAI [CLIP](https://github.com/openai/CLIP):
+
+```bash
+python -m venv venv_sketch && source venv_sketch/bin/activate
+pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+pip install -r sketch/requirements.txt
+pip install --no-deps git+https://github.com/openai/CLIP.git
+cd sketch && bash install_diffvg.sh && cd ..
 ```
 
 ## Data
@@ -39,6 +51,22 @@ python image/prepare_latents.py --images data/celebahq256/all --out data/celebah
 hf download Zbalpha/shapes warrior.obj --repo-type dataset --local-dir data/shapes
 ```
 
+**ControlSketch** (`sketch/`): the `cat`, `fish` and `rabbit` classes of the
+[ControlSketch dataset](https://drive.google.com/drive/folders/1L5kubR416QoTD_UAqH2FtSgNL4leUcys) and the
+refinement network of [SwiftSketch](https://github.com/swiftsketch/SwiftSketch). `prepare_data.py` adds the
+CLIP image features to the samples and writes the data caches.
+
+```bash
+gdown 1hpecrM7Uv7_BpwkS_RE1RLyXpNdGwcd7 -O data/controlsketch_train.tar.gz
+gdown 1_07P6QcSqBSq1sYuaGaHT1kE4gLL8H0w -O data/controlsketch_validation.tar.gz
+gdown 1OrLzwaJXZ4SlDw3hqn71Yg1L01ytLv2x -O data/refinement-network.zip
+mkdir -p sketch/controlsketch_data sketch/save
+tar xzf data/controlsketch_train.tar.gz -C sketch/controlsketch_data train/cat train/fish train/rabbit
+tar xzf data/controlsketch_validation.tar.gz -C sketch/controlsketch_data validation/cat validation/fish validation/rabbit
+unzip data/refinement-network.zip -d sketch/save
+cd sketch && python prepare_data.py --root controlsketch_data --classes cat fish rabbit && cd ..
+```
+
 ## Experiments
 
 | Experiment | Paper | Config | Checkpoint |
@@ -49,6 +77,7 @@ hf download Zbalpha/shapes warrior.obj --repo-type dataset --local-dir data/shap
 | CFM-EDM | Table 2 "EDM (Ours)", Fig. 3, Fig. 10 | `geodist/configs/geodist_cfm_edm.yaml` | `checkpoint-700.pth` |
 | CFM with x1-prediction flow matching | Table 2 "x1-pred FM" | `geodist/configs/geodist_cfm_x1fm.yaml` | `checkpoint-100.pth` |
 | CFM with u-prediction flow matching | Table 2 "u-pred FM" | `geodist/configs/geodist_cfm_ufm.yaml` | `checkpoint-100.pth` |
+| CFM-DDIM image-to-sketch, ControlSketch cat / fish / rabbit | Table 3c "CFM 4-step", "CFM 1-step" | `sketch/configs/controlsketch_{cat,fish,rabbit}_cfm.txt` | `ckpt10000.pt` |
 
 Training resumes from the latest checkpoint in the run folder.
 
@@ -93,6 +122,20 @@ For the other rows, replace the config, `--variant` (`cfm_x1fm`, `cfm_ufm`) and 
 samples the EMA weights of the checkpoint. `--num-steps 60`, `6` and `3` give the columns of Table 2: the
 Chamfer distance between 1M generated points and the vertices of the `warrior` mesh.
 
+### Image-to-sketch on ControlSketch
+
+One model per class, on the SwiftSketch network. `metric.py` samples a sketch for every image of a split,
+applies the SwiftSketch refinement network and prints the mean MS-SSIM and DreamSim.
+
+```bash
+cd sketch
+python train.py @configs/controlsketch_cat_cfm.txt --save_dir ../runs/sketch_cat
+python metric.py @configs/controlsketch_cat_cfm.txt --checkpoint ../runs/sketch_cat/seed20_lr5e-05_bs32_T50/ckpt10000.pt --input_dir controlsketch_data/validation --data_folder cat --cache_name cat_data.pt --output_dir ../runs/sketch_cat/eval_validation_4 --steps 4
+```
+
+`--steps 1` gives the 1-step row, and `--input_dir controlsketch_data/train` the training images ("Seen";
+`controlsketch_data/validation` is "Unseen"). For the other classes, replace `cat` by `fish` or `rabbit`.
+
 ## Citation
 
 ```bibtex
@@ -112,4 +155,5 @@ Chamfer distance between 1M generated points and the vertices of the `warrior` m
 The code builds on the following projects; their licences apply to the adapted files.
 
 - `image/`: [DiT](https://github.com/facebookresearch/DiT); EMA from [flow_matching](https://github.com/facebookresearch/flow_matching).
+- `sketch/`: [SwiftSketch](https://github.com/swiftsketch/SwiftSketch) (network, refinement network, data and losses), [guided-diffusion](https://github.com/openai/guided-diffusion), [diffvg](https://github.com/BachiLi/diffvg), [CLIP](https://github.com/openai/CLIP), [DreamSim](https://github.com/ssundaram21/dreamsim), [RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4).
 - `geodist/`: [Geometry Distribution](https://github.com/1zb/GeomDist), [EDM](https://github.com/NVlabs/edm), training utilities from [MAE](https://github.com/facebookresearch/mae); EMA from [flow_matching](https://github.com/facebookresearch/flow_matching).
