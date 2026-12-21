@@ -1,8 +1,9 @@
 # A Few-Step Generative Model on Cumulative Flow Maps
 
-Zhiqi Li\*, Duowen Chen\*, Yuchen Sun\*, Bo Zhu (\* equal contribution)
+Official code for **A Few-Step Generative Model on Cumulative Flow Maps** (ACM Transactions on Graphics, 2026)
+by Zhiqi Li\*, Duowen Chen\*, Yuchen Sun\* and Bo Zhu (\* equal contribution).
 
-ACM Transactions on Graphics 45(4), July 2026 &nbsp;|&nbsp; [arXiv:2605.03623](https://arxiv.org/abs/2605.03623) &nbsp;|&nbsp; doi:10.1145/3811380
+[Paper](https://arxiv.org/abs/2605.03623) · [DOI](https://doi.org/10.1145/3811380)
 
 A cumulative flow map (CFM) network `D(x_t, t, r)` predicts the endpoint of the transport from
 time `t` to time `r`. It is trained with one loss (Eq. 7 of the paper) whose coefficients are
