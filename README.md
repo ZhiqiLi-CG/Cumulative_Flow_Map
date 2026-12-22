@@ -9,8 +9,8 @@ A cumulative flow map (CFM) network `D(x_t, t, r)` predicts the endpoint of the 
 time `t` to time `r`. It is trained with one loss (Eq. 7 of the paper) whose coefficients are
 instantiated for a given base model (DDIM, EDM, x1-prediction and u-prediction flow matching), and
 it samples in one or a few steps. This repository contains the training and evaluation code of the
-image experiment (`image/`), the geometry-distribution experiment (`geodist/`) and the
-image-to-sketch experiment (`sketch/`).
+image experiment (`image/`), the geometry-distribution experiment (`geodist/`), the
+image-to-sketch experiment (`sketch/`) and the SDF experiment (`sdf/`).
 
 ## Install
 
@@ -67,6 +67,19 @@ unzip data/refinement-network.zip -d sketch/save
 cd sketch && python prepare_data.py --root controlsketch_data --classes cat fish rabbit && cd ..
 ```
 
+**ShapeNet SDF** (`sdf/`): the ShapeNet-CoreV2 meshes (the dataset `ShapeNet/ShapeNetCore` on Hugging Face asks to
+accept its terms of use first), turned into SDF samples with the preprocessing of
+[sdf_gen](https://github.com/1zb/sdf_gen), whose split lists are used.
+
+```bash
+hf download ShapeNet/ShapeNetCore --repo-type dataset --include "*.zip" --local-dir data/ShapeNetCore
+for z in data/ShapeNetCore/*.zip; do unzip -q -n $z '*/models/model_normalized.obj' -d data/ShapeNetCore; done
+git clone https://github.com/1zb/sdf_gen.git
+git -C sdf_gen checkout 6890bcc
+python sdf/prepare_data.py --meshes data/ShapeNetCore --sdf_gen sdf_gen --out data/shapenet_sdf/sdf
+cp -r sdf_gen/shapenet_split data/shapenet_sdf/split
+```
+
 ## Experiments
 
 | Experiment | Paper | Config | Checkpoint |
@@ -78,6 +91,7 @@ cd sketch && python prepare_data.py --root controlsketch_data --classes cat fish
 | CFM with x1-prediction flow matching | Table 2 "x1-pred FM" | `geodist/configs/geodist_cfm_x1fm.yaml` | `checkpoint-100.pth` |
 | CFM with u-prediction flow matching | Table 2 "u-pred FM" | `geodist/configs/geodist_cfm_ufm.yaml` | `checkpoint-100.pth` |
 | CFM-DDIM image-to-sketch, ControlSketch cat / fish / rabbit | Table 3c "CFM 4-step", "CFM 1-step" | `sketch/configs/controlsketch_{cat,fish,rabbit}_cfm.txt` | `ckpt10000.pt` |
+| CFM with x1-prediction flow matching, SDF from 64 surface points, ShapeNet | Table 3b "Ours (4-step)", "Ours (10-step)"; Fig. 7 | `sdf/configs/shapenet_sdf_cfm_x1fm.yaml` | `epoch_350000.pt` |
 
 Training resumes from the latest checkpoint in the run folder.
 
@@ -136,6 +150,19 @@ python metric.py @configs/controlsketch_cat_cfm.txt --checkpoint ../runs/sketch_
 `--steps 1` gives the 1-step row, and `--input_dir controlsketch_data/train` the training images ("Seen";
 `controlsketch_data/validation` is "Unseen"). For the other classes, replace `cat` by `fish` or `rabbit`.
 
+### SDF generation on ShapeNet
+
+The Functional Diffusion network generates the SDF of a shape from a noise function, conditioned on 64 points of
+its surface and its category. Training runs four processes with 8 shapes each. `eval.py` generates the SDF of every
+shape of the test split with the EMA weights and prints the Chamfer distance, F-score and boundary loss.
+
+```bash
+accelerate launch --multi_gpu --num_processes 4 sdf/train.py --config sdf/configs/shapenet_sdf_cfm_x1fm.yaml --data data/shapenet_sdf --out runs/sdf_cfm_x1fm
+python sdf/eval.py --config sdf/configs/shapenet_sdf_cfm_x1fm.yaml --data data/shapenet_sdf --ckpt runs/sdf_cfm_x1fm/epoch_350000.pt --steps 4
+```
+
+`--steps 10` gives the 10-step row.
+
 ## Citation
 
 ```bibtex
@@ -157,3 +184,4 @@ The code builds on the following projects; their licences apply to the adapted f
 - `image/`: [DiT](https://github.com/facebookresearch/DiT); EMA from [flow_matching](https://github.com/facebookresearch/flow_matching).
 - `sketch/`: [SwiftSketch](https://github.com/swiftsketch/SwiftSketch) (network, refinement network, data and losses), [guided-diffusion](https://github.com/openai/guided-diffusion), [diffvg](https://github.com/BachiLi/diffvg), [CLIP](https://github.com/openai/CLIP), [DreamSim](https://github.com/ssundaram21/dreamsim), [RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4).
 - `geodist/`: [Geometry Distribution](https://github.com/1zb/GeomDist), [EDM](https://github.com/NVlabs/edm), training utilities from [MAE](https://github.com/facebookresearch/mae); EMA from [flow_matching](https://github.com/facebookresearch/flow_matching).
+- `sdf/`: [Functional Diffusion](https://github.com/1zb/functional-diffusion) and [3DShape2VecSet](https://github.com/1zb/3DShape2VecSet) (network and data pipeline), [sdf_gen](https://github.com/1zb/sdf_gen) (preprocessing); EMA from [flow_matching](https://github.com/facebookresearch/flow_matching).

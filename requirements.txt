@@ -16,3 +16,5 @@ pyarrow==25.0.1
 clean-fid==0.1.35
 trimesh==5.2.5
 tensorboard==2.22.0
+scikit-image==0.25.2
+point-cloud-utils==0.34.0
