@@ -1,0 +1,28 @@
+# Table 3a, first stage. Multi-step DDIM model with x0 prediction for joint prediction on RigNet.
+model:
+  dim: 512
+  depth: 8
+  num_heads: 8
+  num_classes: 55
+  label_dropout: 0.1
+  embed_dim: 64
+  dropout: 0.1
+data:
+  num_points: 2048
+  num_workers: 12
+generative:
+  T: 1000
+  beta_0: 3.0e-7
+  beta_T: 0.1
+train:
+  batch_size: 16
+  grad_accum: 1
+  loss_scale: 1.0
+  grad_clip: 1.0
+  lr_schedule: [[1500, 1.0e-4], [2100, 5.0e-5]]   # [last epoch, learning rate]
+  weight_decay: 0
+  time_dist: [uniform]
+  flow_ratio: 1.0          # fraction of the batch trained with r = t
+  tf32: true
+  save_epochs: 50
+  seed: 42

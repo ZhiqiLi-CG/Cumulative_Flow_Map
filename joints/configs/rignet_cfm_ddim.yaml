@@ -1,0 +1,29 @@
+# Table 3a "Ours (CFM-DDIM 50-step / 10-step / 5-step)", second stage. CFM-DDIM for joint prediction on RigNet.
+# Training starts with --init-from from the checkpoint epoch_2100.pt of rignet_ddim.yaml.
+model:
+  dim: 512
+  depth: 8
+  num_heads: 8
+  num_classes: 55
+  label_dropout: 0.1
+  embed_dim: 64
+  dropout: 0.1
+data:
+  num_points: 2048
+  num_workers: 12
+generative:
+  T: 1000
+  beta_0: 3.0e-7
+  beta_T: 0.1
+train:
+  batch_size: 16
+  grad_accum: 8            # optimizer step every 8 batches
+  loss_scale: 0.125        # factor on the loss, applied before gradient clipping
+  grad_clip: 1.0
+  lr_schedule: [[100, 2.5e-5], [200, 1.25e-5]]   # [last epoch, learning rate]
+  weight_decay: 0
+  time_dist: [lognorm, -0.4, 1.0]
+  flow_ratio: 0.25         # fraction of the batch trained with r = t
+  tf32: false
+  save_epochs: 50
+  seed: 42

@@ -10,7 +10,7 @@ time `t` to time `r`. It is trained with one loss (Eq. 7 of the paper) whose coe
 instantiated for a given base model (DDIM, EDM, x1-prediction and u-prediction flow matching), and
 it samples in one or a few steps. This repository contains the training and evaluation code of the
 image experiment (`image/`), the geometry-distribution experiment (`geodist/`), the
-image-to-sketch experiment (`sketch/`) and the SDF experiment (`sdf/`).
+image-to-sketch experiment (`sketch/`), the SDF experiment (`sdf/`) and the joint-prediction experiment (`joints/`).
 
 ## Install
 
@@ -80,6 +80,16 @@ python sdf/prepare_data.py --meshes data/ShapeNetCore --sdf_gen sdf_gen --out da
 cp -r sdf_gen/shapenet_split data/shapenet_sdf/split
 ```
 
+**RigNet** (`joints/`): the pre-processed dataset of [RigNet](https://github.com/zhan-xu/RigNet), turned into surface
+points and joints of the training and test shapes.
+
+```bash
+mkdir -p data
+gdown 1-B6hJ4423rw1LrTForHp7oaG5qRAbJx3 -O data/rignet.zip
+unzip -q data/rignet.zip "obj_remesh/*" "rig_info_remesh/*" "*_final.txt" -d data/rignet_raw
+python joints/prepare_rignet.py --rignet data/rignet_raw --out data/rignet
+```
+
 ## Experiments
 
 | Experiment | Paper | Config | Checkpoint |
@@ -92,6 +102,7 @@ cp -r sdf_gen/shapenet_split data/shapenet_sdf/split
 | CFM with u-prediction flow matching | Table 2 "u-pred FM" | `geodist/configs/geodist_cfm_ufm.yaml` | `checkpoint-100.pth` |
 | CFM-DDIM image-to-sketch, ControlSketch cat / fish / rabbit | Table 3c "CFM 4-step", "CFM 1-step" | `sketch/configs/controlsketch_{cat,fish,rabbit}_cfm.txt` | `ckpt10000.pt` |
 | CFM with x1-prediction flow matching, SDF from 64 surface points, ShapeNet | Table 3b "Ours (4-step)", "Ours (10-step)"; Fig. 7 | `sdf/configs/shapenet_sdf_cfm_x1fm.yaml` | `epoch_350000.pt` |
+| CFM-DDIM joint prediction from surface points, RigNet | Table 3a "Ours (CFM-DDIM 50-step)", "(10-step)", "(5-step)" | `joints/configs/rignet_ddim.yaml`, `joints/configs/rignet_cfm_ddim.yaml` | `epoch_200.pt` |
 
 Training resumes from the latest checkpoint in the run folder.
 
@@ -163,6 +174,20 @@ python sdf/eval.py --config sdf/configs/shapenet_sdf_cfm_x1fm.yaml --data data/s
 
 `--steps 10` gives the 10-step row.
 
+### Joint prediction on RigNet
+
+The network transforms 2,048 points on the surface of a shape into its skeleton joints. Training has two stages: a
+multi-step DDIM model is trained for 2,100 epochs, then CFM-DDIM starts from its checkpoint and is trained for 200
+epochs. `eval.py` predicts the joints of every shape of the test split and prints CD-J2J, IoU, precision and recall.
+
+```bash
+python joints/train.py --config joints/configs/rignet_ddim.yaml --data data/rignet --out runs/joints_ddim
+python joints/train.py --config joints/configs/rignet_cfm_ddim.yaml --data data/rignet --out runs/joints_cfm_ddim --init-from runs/joints_ddim/epoch_2100.pt
+python joints/eval.py --config joints/configs/rignet_cfm_ddim.yaml --data data/rignet --ckpt runs/joints_cfm_ddim/epoch_200.pt --steps 10
+```
+
+`--steps 50` and `--steps 5` give the other rows. `--out <folder>` writes the predicted joints of each shape as a `.ply` file.
+
 ## Citation
 
 ```bibtex
@@ -185,3 +210,4 @@ The code builds on the following projects; their licences apply to the adapted f
 - `sketch/`: [SwiftSketch](https://github.com/swiftsketch/SwiftSketch) (network, refinement network, data and losses), [guided-diffusion](https://github.com/openai/guided-diffusion), [diffvg](https://github.com/BachiLi/diffvg), [CLIP](https://github.com/openai/CLIP), [DreamSim](https://github.com/ssundaram21/dreamsim), [RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4).
 - `geodist/`: [Geometry Distribution](https://github.com/1zb/GeomDist), [EDM](https://github.com/NVlabs/edm), training utilities from [MAE](https://github.com/facebookresearch/mae); EMA from [flow_matching](https://github.com/facebookresearch/flow_matching).
 - `sdf/`: [Functional Diffusion](https://github.com/1zb/functional-diffusion) and [3DShape2VecSet](https://github.com/1zb/3DShape2VecSet) (network and data pipeline), [sdf_gen](https://github.com/1zb/sdf_gen) (preprocessing); EMA from [flow_matching](https://github.com/facebookresearch/flow_matching).
+- `joints/`: [PDT](https://github.com/shanemankiw/PDT) (network and data pipeline), whose network combines [PVCNN](https://github.com/mit-han-lab/pvcnn) and [DiT-3D](https://github.com/DiT-3D/DiT-3D); [RigNet](https://github.com/zhan-xu/RigNet) (dataset and metrics).

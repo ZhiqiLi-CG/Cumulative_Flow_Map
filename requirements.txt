@@ -18,3 +18,4 @@ trimesh==5.2.5
 tensorboard==2.22.0
 scikit-image==0.25.2
 point-cloud-utils==0.34.0
+gdown==5.2.0
